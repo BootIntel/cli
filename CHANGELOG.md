@@ -8,6 +8,19 @@ All notable changes to bootintel-cli are documented here. Format follows [Keep a
 
 ## [Unreleased]
 
+### Fixed
+- **Autoboot interruptable** now fires on a countdown that shows only `0`
+  (`Hit any key to stop autoboot:  0`) and on vendor-renamed prompts
+  (`Press space to stop autoboot`, `Autobooting in N seconds`). A lone 0 is
+  usually the last frame of a countdown drawn with backspaces, and a delay of 0
+  still checks for a key; the rule used to need a 1-9 digit. In the 31-log
+  public corpus it now flags 21 captures, up from 9. Each case has its own
+  `detail` line, and the renamed case does not claim "any key", since the log
+  does not say which key stops it. Same change as bootintel.com's browser
+  fingerprinter and JS CLI, and the two agree on every corpus log, line numbers
+  included. Because this is a critical label, `scan` reports critical findings,
+  and its exit code says so, on logs where it used to report none.
+
 ## [0.14.0] — 2026-10-07 — an SBOM for hardware you did not build
 
 ### Added

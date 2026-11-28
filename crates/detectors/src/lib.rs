@@ -781,6 +781,12 @@ static RE_AUTOBOOT_ANY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"Hit any key to stop autoboot:\s*[1-9]").unwrap());
 static RE_AUTOBOOT_CAP: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"Hit any key to stop autoboot:\s*\d+").unwrap());
+static RE_AUTOBOOT_ZERO: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"Hit any key to stop autoboot:\s*0").unwrap());
+static RE_AUTOBOOT_RENAMED: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)Press \S+(?: \S+)? to (?:stop|abort) autoboot|Autobooting in \d+ seconds?")
+        .unwrap()
+});
 
 fn run_autoboot_interruptable(log: &str) -> Option<Finding> {
     if RE_AUTOBOOT_ANY.is_match(log) {
@@ -794,6 +800,24 @@ fn run_autoboot_interruptable(log: &str) -> Option<Finding> {
                     .source(m.as_str()),
             );
         }
+    }
+    // A countdown that shows only 0 is usually the last value of one drawn
+    // with backspaces, and a delay of 0 still checks for a key.
+    if let Some(m) = RE_AUTOBOOT_ZERO.find(log) {
+        return Some(
+            Finding::new("Autoboot interruptable", "Yes")
+                .detail("The countdown shows only 0, but U-Boot still checks for a key")
+                .source(m.as_str()),
+        );
+    }
+    // Vendor-renamed prompts. The log does not say which key stops them,
+    // so the detail does not claim "any key".
+    if let Some(m) = RE_AUTOBOOT_RENAMED.find(log) {
+        return Some(
+            Finding::new("Autoboot interruptable", "Yes")
+                .detail("A renamed autoboot prompt; the log does not say which key stops it")
+                .source(m.as_str()),
+        );
     }
     None
 }
