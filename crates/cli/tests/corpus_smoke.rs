@@ -108,28 +108,35 @@ fn riscv_vf2_hits_opensbi_and_riscv() {
 
 #[test]
 fn autoboot_interruptable_detection_on_flagged_samples() {
-    // Only prompts with countdown >= 1 count as interruptable —
-    // countdown=0 means the window has already closed and the
-    // exposure detector correctly ignores it. Sample 5 has :3,
-    // sample 4 has :2, sample 14 has :1.
+    // Sample 5 has :3, sample 4 has :2, sample 14 has :1.
     expect_label("bootintel-5.txt", "Autoboot interruptable", "Yes");
     expect_label("bootintel-4.txt", "Autoboot interruptable", "Yes");
     expect_label("bootintel-14.txt", "Autoboot interruptable", "Yes");
 }
 
 #[test]
-fn autoboot_countdown_zero_not_flagged() {
-    // Countdown=0 means the window closed. Not an exposure. Sample
-    // 16 (OrangePi Zero3) hits this shape.
+fn autoboot_countdown_zero_flagged() {
+    // A countdown that shows only 0 is usually the last frame of one
+    // drawn with backspaces, and a delay of 0 still checks for a key.
+    // Sample 16 (OrangePi Zero3) hits this shape. Until 0.15 this test
+    // asserted the opposite.
     let Some(log) = read_sample("bootintel-16.txt") else {
         eprintln!("[skip] bootintel-16.txt not in this checkout — test is a no-op");
         return;
     };
-    let findings = analyze(&log);
-    assert!(
-        findings.iter().all(|f| f.label != "Autoboot interruptable"),
-        "bootintel-16.txt has countdown=0 which should not flag as interruptable"
-    );
+    let f = analyze(&log)
+        .into_iter()
+        .find(|f| f.label == "Autoboot interruptable")
+        .expect("bootintel-16.txt shows a 0 countdown and should flag");
+    assert!(f.detail.unwrap().contains("only 0"));
+}
+
+#[test]
+fn autoboot_renamed_prompts_flagged() {
+    // 10 and 26 print "Autobooting in N seconds", 19 "Press space".
+    for name in ["bootintel-10.txt", "bootintel-19.txt", "bootintel-26.txt"] {
+        expect_label(name, "Autoboot interruptable", "Yes");
+    }
 }
 
 // ── Regression guard: no accidental false positives on empty ─────────

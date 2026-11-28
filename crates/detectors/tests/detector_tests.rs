@@ -391,9 +391,29 @@ fn autoboot_3_second_countdown() {
 }
 
 #[test]
-fn autoboot_0_second_not_flagged() {
-    // Countdown reached zero — not interruptable in the exposure sense.
+fn autoboot_0_second_flagged() {
+    // A lone 0 is usually the last frame of a countdown drawn with
+    // backspaces, and a delay of 0 still checks for a key.
     let log = "Hit any key to stop autoboot:  0\n";
+    let f = find(log, "Autoboot interruptable").unwrap();
+    assert_eq!(f.value, "Yes");
+    assert!(f.detail.unwrap().contains("only 0"));
+}
+
+#[test]
+fn autoboot_renamed_prompts_flagged() {
+    for log in [
+        "Press space to stop autoboot:  0\n",
+        "Autobooting in 3 seconds, press \"<Esc><Esc>\" to stop\n",
+    ] {
+        let f = find(log, "Autoboot interruptable").expect(log);
+        assert!(f.detail.unwrap().starts_with("A renamed"), "{log}");
+    }
+}
+
+#[test]
+fn autoboot_no_prompt_not_flagged() {
+    let log = "U-Boot 2023.04 (Jan 01 2024 - 00:00:00 +0000)\nbootdelay=-2\nStarting kernel ...\n";
     assert!(find(log, "Autoboot interruptable").is_none());
 }
 
