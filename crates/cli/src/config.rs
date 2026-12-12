@@ -503,9 +503,28 @@ fn parse_bool(s: &str) -> Result<bool> {
 /// on — even a mid-write crash leaves the previous config intact.
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let tmp = path.with_extension("toml.tmp");
-    std::fs::write(&tmp, bytes).with_context(|| format!("writing {}", tmp.display()))?;
-    // Restrict the temp file before rename so there's never a window
-    // where world-readable bytes containing api_key sit on disk.
+    // Created 0600, not created and then restricted. `fs::write` makes the
+    // file with the umask's mode (usually 0644) and the chmod came after
+    // the bytes, so for a moment the token was readable by other users.
+    // A leftover temp file from a crashed run is removed first, because
+    // `mode` only applies when the file is created.
+    let _ = std::fs::remove_file(&tmp);
+    {
+        use std::io::Write as _;
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options
+            .open(&tmp)
+            .with_context(|| format!("creating {}", tmp.display()))?;
+        file.write_all(bytes)
+            .with_context(|| format!("writing {}", tmp.display()))?;
+        file.sync_all().ok();
+    }
     restrict_file_perms(&tmp)?;
     std::fs::rename(&tmp, path)
         .with_context(|| format!("renaming {} -> {}", tmp.display(), path.display()))?;

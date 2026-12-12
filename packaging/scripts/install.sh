@@ -12,6 +12,7 @@
 #   BOOTINTEL_INSTALL_DIR=/path override install location (default: /usr/local/bin
 #                                 if writable, else ~/.local/bin)
 #   BOOTINTEL_FORCE=1           overwrite an existing install without asking
+#   BOOTINTEL_SKIP_ATTESTATION=1 skip the build provenance check (see below)
 #   BOOTINTEL_TARBALL=<path>    install from a local tarball (skips all network).
 #                                 See "offline install" below.
 #
@@ -178,9 +179,43 @@ download_and_install() {
     msg "downloading ${ASSET}..."
     fetch_to "${ASSET_URL}" "${_tmp}/${ASSET}"
 
+    verify_provenance "${_tmp}/${ASSET}"
+
     msg "verifying SHA256..."
     fetch_to "${SUMS_URL}" "${_tmp}/SHA256SUMS"
     verify_and_install "${_tmp}/${ASSET}" "${_tmp}/SHA256SUMS" "${ASSET}" "${_tmp}"
+}
+
+# ── Provenance ──────────────────────────────────────────────────────
+# The SHA256 check below proves the tarball matches the SHA256SUMS file
+# published beside it. Both come from the same release, so it catches a
+# corrupted download and nothing else: whoever can replace the tarball can
+# replace the sums. The release workflow also publishes a signed build
+# provenance attestation, which says the file was built by this
+# repository's release workflow, and that cannot be produced by editing a
+# release. Checking it needs the GitHub CLI, signed in, so it is done when
+# that is available and skipped (with a note) when it is not.
+#   BOOTINTEL_SKIP_ATTESTATION=1   skip the check
+verify_provenance() {
+    _file="$1"
+    if [ -n "${BOOTINTEL_SKIP_ATTESTATION:-}" ]; then
+        return 0
+    fi
+    if ! command -v gh >/dev/null 2>&1 \
+        || ! gh attestation --help >/dev/null 2>&1 \
+        || ! gh auth status >/dev/null 2>&1; then
+        msg "build provenance not checked (needs a signed-in GitHub CLI 2.49 or newer)"
+        return 0
+    fi
+    msg "verifying build provenance..."
+    if gh attestation verify "${_file}" --repo "${REPO}" >/dev/null 2>&1; then
+        msg "provenance ok: built by ${REPO}'s release workflow"
+        return 0
+    fi
+    err "this download does not carry a valid build provenance attestation from ${REPO}.
+It may not be a file this project built. Nothing was installed.
+To see why:   gh attestation verify <file> --repo ${REPO}
+To install anyway: BOOTINTEL_SKIP_ATTESTATION=1"
 }
 
 # ── Offline / air-gapped install ────────────────────────────────────

@@ -121,6 +121,11 @@ pub fn run(args: Args) -> Result<()> {
 }
 
 fn login(args: &Args, api_base: &str) -> Result<i32> {
+    // Before anything is sent. `scan --api`, `whoami` and `analyze` all
+    // refuse a plaintext base when a credential is involved; this command,
+    // whose whole purpose is to collect one, did not, so
+    // `login --api-base http://...` fetched the token in the clear.
+    crate::api::endpoints::require_safe_transport(api_base, true)?;
     let start_url = crate::api::endpoints::device_start_url(api_base);
     let token_url = crate::api::endpoints::device_token_url(api_base);
     let http = agent();
@@ -152,8 +157,13 @@ fn login(args: &Args, api_base: &str) -> Result<i32> {
         .clone()
         .unwrap_or_else(|| start.verification_uri.clone());
 
+    // The link and the code come from the server. They are printed, and the
+    // link is handed to the system's URL opener, so neither is trusted to be
+    // what it should be.
+    let link = crate::analyze::render::sanitize_for_term(&link);
+    let user_code = crate::analyze::render::sanitize_for_term(&start.user_code);
     println!("Approve this terminal at:\n  {link}\n");
-    println!("Your code is  {}", start.user_code);
+    println!("Your code is  {user_code}");
     println!("Check it matches the code the page shows before approving.\n");
     if start.expires_in > 0 {
         println!("The code expires in {} minutes.", start.expires_in / 60);
@@ -163,7 +173,12 @@ fn login(args: &Args, api_base: &str) -> Result<i32> {
     if !args.no_browser {
         // Best effort. A headless box or an SSH session has no browser and
         // that is fine: the link is already printed above.
-        let _ = open_in_browser(&link);
+        if link_is_safe_to_open(&link, api_base) {
+            let _ = open_in_browser(&link);
+        } else {
+            eprintln!("bootintel: not opening that link automatically (it is not an https page on {api_base}).");
+            eprintln!("           Open it yourself only if you recognise it.");
+        }
     }
 
     let interval = Duration::from_secs(start.interval.max(MIN_POLL_SECONDS));
@@ -258,6 +273,34 @@ fn finish(token: String, expires_at: Option<String>, print_only: bool) -> Result
     }
 }
 
+/// Whether a server-supplied link may be handed to the system URL opener.
+///
+/// It has to be a page on the API base this login is talking to, and made
+/// only of characters a URL needs. On Windows the opener is `cmd /C start`,
+/// where `&`, `|`, `^`, `<`, `>` and quotes are shell syntax, so a hostile or
+/// compromised API base could otherwise run a command on the machine that
+/// asked to log in.
+fn link_is_safe_to_open(link: &str, api_base: &str) -> bool {
+    let base = api_base.trim_end_matches('/');
+    let on_base = link == base
+        || link
+            .strip_prefix(base)
+            .is_some_and(|rest| rest.starts_with('/') || rest.starts_with('?'));
+    let scheme_ok = link.starts_with("https://")
+        || link.starts_with("http://127.0.0.1")
+        || link.starts_with("http://localhost")
+        || link.starts_with("http://[::1]");
+    let chars_ok = link.len() <= 2048
+        && link.chars().all(|c| {
+            c.is_ascii_alphanumeric()
+                || matches!(
+                    c,
+                    ':' | '/' | '?' | '=' | '.' | '-' | '_' | '~' | '%' | '[' | ']'
+                )
+        });
+    on_base && scheme_ok && chars_ok
+}
+
 #[cfg(target_os = "macos")]
 fn open_in_browser(url: &str) -> std::io::Result<()> {
     std::process::Command::new("open")
@@ -285,6 +328,64 @@ fn open_in_browser(url: &str) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_plain_https_page_on_the_api_base_is_opened() {
+        let base = "https://bootintel.com";
+        assert!(link_is_safe_to_open(
+            "https://bootintel.com/auth/device?code=ABCD-EFGH",
+            base
+        ));
+        assert!(link_is_safe_to_open(
+            "https://bootintel.com/auth/device",
+            "https://bootintel.com/"
+        ));
+        assert!(link_is_safe_to_open(
+            "http://127.0.0.1:8000/auth/device?code=ABCD-EFGH",
+            "http://127.0.0.1:8000"
+        ));
+        // Another host, including one that merely starts with ours.
+        assert!(!link_is_safe_to_open(
+            "https://evil.example/auth/device?code=ABCD-EFGH",
+            base
+        ));
+        assert!(!link_is_safe_to_open(
+            "https://bootintel.com.evil.example/auth/device",
+            base
+        ));
+        assert!(!link_is_safe_to_open(
+            "https://bootintel.com@evil.example/",
+            base
+        ));
+        // Shell syntax for `cmd /C start`.
+        assert!(!link_is_safe_to_open(
+            "https://bootintel.com/x?a=1&calc.exe",
+            base
+        ));
+        assert!(!link_is_safe_to_open(
+            "https://bootintel.com/x\"&calc",
+            base
+        ));
+        assert!(!link_is_safe_to_open("https://bootintel.com/x y", base));
+        // Not a web page at all.
+        assert!(!link_is_safe_to_open("file:///etc/passwd", "file:///etc"));
+        assert!(!link_is_safe_to_open(
+            "http://bootintel.com/auth/device",
+            "http://bootintel.com"
+        ));
+    }
+
+    #[test]
+    fn login_refuses_a_plaintext_base_before_sending_anything() {
+        let args = Args {
+            api_base: None,
+            label: None,
+            no_browser: true,
+            print_token: false,
+        };
+        let err = login(&args, "http://staging.example.com").unwrap_err();
+        assert!(err.to_string().contains("plaintext"), "{err}");
+    }
 
     /// Mirrors the interval computation in `login`. A server sending
     /// `interval: 0`, or omitting it, must not produce a hot loop against

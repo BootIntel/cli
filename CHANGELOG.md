@@ -8,6 +8,28 @@ All notable changes to bootintel-cli are documented here. Format follows [Keep a
 
 ## [Unreleased]
 
+### Security
+- **`bootintel login` refuses a plaintext `http://` API base**, like `scan --api`,
+  `whoami` and `analyze` already did. It fetched the login token in the clear.
+- **The approval link is checked before it is opened.** It comes from the server
+  and was handed to the system URL opener as it came; on Windows that is
+  `cmd /C start`, where `&` and quotes are shell syntax. It is now opened only
+  when it is an https page on the API base in use, and printed otherwise.
+- **The config file is created `0600`**, not created with the umask's mode and
+  restricted afterwards. For a moment the token was readable by other users.
+- **CSV output guards against spreadsheet formulas.** A value read from a boot
+  log that starts with `=`, `+`, `-` or `@` is prefixed with an apostrophe, the
+  same rule as the web export.
+- **`install.sh` verifies build provenance** when a signed-in GitHub CLI
+  (2.49 or newer) is present, and refuses a tarball that does not carry this
+  repository's attestation. The SHA256 check only proves the download matches
+  the sums file published beside it. `BOOTINTEL_SKIP_ATTESTATION=1` skips it.
+- **The GitHub Action** runs the installer that shipped with the pinned version
+  of the action instead of fetching it from `main`, and takes its inputs
+  through the environment instead of pasting them into the script.
+- **Release and CI workflows** pin every third-party action to a commit, and
+  the release build no longer restores `target/` from a cache.
+
 ### Fixed
 - **Autoboot interruptable** now fires on a countdown that shows only `0`
   (`Hit any key to stop autoboot:  0`) and on vendor-renamed prompts

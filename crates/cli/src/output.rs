@@ -405,7 +405,24 @@ pub fn write_csv_rows<W: Write>(
 
 /// RFC 4180 field escape: wrap in double quotes if the field contains
 /// a comma, quote, or newline; double any embedded quotes.
+///
+/// And first, a guard against formulas. Every value here was read from a
+/// boot log, which whoever built the device controls, and a spreadsheet
+/// runs a cell that starts with `=`, `+`, `-` or `@` no matter how it is
+/// quoted: `Model: =HYPERLINK(...)` arrived in the sheet live. A leading
+/// apostrophe makes the cell text. Same rule as the web export.
 fn csv_escape(s: &str) -> String {
+    let guarded;
+    let first = s
+        .trim_start_matches(|c: char| c.is_whitespace() || c.is_control())
+        .chars()
+        .next();
+    let s = if matches!(first, Some('=' | '+' | '-' | '@')) || s.starts_with(['\t', '\r', '\n']) {
+        guarded = format!("'{s}");
+        guarded.as_str()
+    } else {
+        s
+    };
     if s.chars()
         .any(|c| c == ',' || c == '"' || c == '\n' || c == '\r')
     {
@@ -695,6 +712,21 @@ fn xml_escape(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn csv_cells_that_a_spreadsheet_would_run_are_made_text() {
+        assert_eq!(
+            csv_escape("=HYPERLINK(\"http://x\",\"y\")"),
+            "\"'=HYPERLINK(\"\"http://x\"\",\"\"y\"\")\""
+        );
+        assert_eq!(csv_escape("+1+1"), "'+1+1");
+        assert_eq!(csv_escape("-84"), "'-84");
+        assert_eq!(csv_escape("@SUM(A1)"), "'@SUM(A1)");
+        assert_eq!(csv_escape("  =1+1"), "'  =1+1");
+        // Ordinary values are untouched.
+        assert_eq!(csv_escape("U-Boot 2019.07"), "U-Boot 2019.07");
+        assert_eq!(csv_escape("a,b"), "\"a,b\"");
+    }
 
     fn f(label: &str, value: &str) -> Finding {
         Finding {
