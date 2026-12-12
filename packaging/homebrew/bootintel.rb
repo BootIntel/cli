@@ -17,28 +17,28 @@
 class Bootintel < Formula
   desc "Interactive UART capture and streaming boot-log analysis"
   homepage "https://bootintel.com"
-  version "0.14.0"
+  version "0.15.0"
   license "Apache-2.0"
 
   on_macos do
     on_arm do
       url "https://github.com/BootIntel/cli/releases/download/cli-v#{version}/bootintel-v#{version}-aarch64-macos.tar.gz"
-      sha256 "efa35e020ef288e6b04a0b8f5137a8d3309ffd73c3e9a4c2e602e56012d60c65"
+      sha256 "4ed163a22a8da4fdc3052ab1f145ea58cbf1c7dfa6d4e818ff4fcc24e2e35811"
     end
     on_intel do
       url "https://github.com/BootIntel/cli/releases/download/cli-v#{version}/bootintel-v#{version}-x86_64-macos.tar.gz"
-      sha256 "adb7e73f60047c56f498ec2b925bc24f75f7270655e10dbbf2653d7ded368b72"
+      sha256 "d64948adcf1f1527eb8a2f2599b2556aaaf21249a130f250166106cad2982f7e"
     end
   end
 
   on_linux do
     on_arm do
       url "https://github.com/BootIntel/cli/releases/download/cli-v#{version}/bootintel-v#{version}-aarch64-linux.tar.gz"
-      sha256 "e6f8261ac9aebe1b7af98a9e33f52e1cb447c837843a1a275b5c23bf755fa39e"
+      sha256 "c29bf57d6e88424fcc410e82c78c682f550755bcf9dc5472660d26f1f69875ce"
     end
     on_intel do
       url "https://github.com/BootIntel/cli/releases/download/cli-v#{version}/bootintel-v#{version}-x86_64-linux.tar.gz"
-      sha256 "16eacce91051be2edaf72a19bd22d6296b4363ff87300975eeecc4d0093b1620"
+      sha256 "0f3100e21bb6d87027804dc267f7372f5c029afb9810483c15c06ac6fe08ad2b"
     end
   end
 
