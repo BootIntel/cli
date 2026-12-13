@@ -67,6 +67,17 @@ Use `bootintel term` when you want a clean terminal and `bootintel analyze` when
 | Produce an SBOM for a boot log | `bootintel submit boot.log --sbom device.cdx.json` | Saves the scan to your account and downloads a CycloneDX 1.6 SBOM built from the server's CVE and KEV data. Needs a Pro plan (API-key auth is Pro-gated) and uses one scan from the monthly quota. `--evidence`, `--pdf` and `--json-report` fetch the other artifacts in the same run. |
 | Request richer analysis | `bootintel scan --api --preview boot.log` | Explicitly sends the log to BootIntel's API using the anonymous preview quota. |
 
+### Looking up one line
+
+When a capture has a single line you want explained, bootintel.com keeps a
+reference page per message, each with links to the source that prints it:
+
+- [`Hit any key to stop autoboot`](https://bootintel.com/decode/uboot-hit-any-key-to-stop-autoboot)
+- [`Wrong Image Format for bootm command`](https://bootintel.com/decode/uboot-wrong-image-format-for-bootm)
+- [`*** Warning - bad CRC, using default environment`](https://bootintel.com/blog/uboot-bad-crc-default-environment)
+- [`Kernel panic - not syncing: VFS: Unable to mount root fs`](https://bootintel.com/decode/linux-kernel-panic-unable-to-mount-root-fs)
+- [All decoded lines](https://bootintel.com/decode)
+
 ## Using it from an assistant
 
 `bootintel mcp` speaks the Model Context Protocol over stdio, which lets an
