@@ -153,6 +153,13 @@ cargo install bootintel
 cargo install --path crates/cli --features tui
 ```
 
+**Alpine and other musl systems.** From v0.15.1 each release also carries
+statically linked `-linux-musl` archives for x86_64 and aarch64, and the
+installer picks them automatically on a musl system (set `BOOTINTEL_LIBC=musl`
+or `gnu` to override). Earlier releases have glibc binaries only; on Alpine
+those install and then fail to start, so the installer now refuses to fetch
+one there and says why.
+
 **GitHub Actions** (reusable composite action):
 
 ```yaml
