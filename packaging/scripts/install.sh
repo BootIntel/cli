@@ -94,6 +94,50 @@ Extract bootintel.exe and put it on your PATH (e.g. C:\\Users\\<you>\\.local\\bi
     esac
 }
 
+# ── Detect the C library (Linux only) ───────────────────────────────
+# The ordinary Linux archives are linked against glibc. On a musl system
+# (Alpine, Void musl, postmarketOS) that binary cannot start: the kernel
+# cannot find its loader, and the shell reports the missing loader as
+# "not found" for a file that is plainly there. Until v0.15.1 this script
+# installed that archive on Alpine anyway, verified its checksum, printed
+# "installed", and left the user with exactly that error.
+#
+# musl systems get the statically linked -linux-musl archive instead.
+# BOOTINTEL_LIBC=musl|gnu overrides the detection.
+detect_libc() {
+    LIBC="gnu"
+    [ "${OS}" = "linux" ] || { LIBC=""; return 0; }
+    case "${BOOTINTEL_LIBC:-}" in
+        musl|gnu) LIBC="${BOOTINTEL_LIBC}"; return 0 ;;
+        "") : ;;
+        *) err "BOOTINTEL_LIBC must be 'musl' or 'gnu', not '${BOOTINTEL_LIBC}'" ;;
+    esac
+    # glibc answers this; musl's getconf does not know the name.
+    if getconf GNU_LIBC_VERSION >/dev/null 2>&1; then
+        LIBC="gnu"; return 0
+    fi
+    # musl's ldd identifies itself. (glibc's prints "GNU libc".)
+    if command -v ldd >/dev/null 2>&1 && ldd --version 2>&1 | grep -qi musl; then
+        LIBC="musl"; return 0
+    fi
+    # No ldd at all, as on a minimal image: go by which loader is present.
+    # A glibc system can have musl installed alongside, so musl is chosen
+    # only when the glibc loader is absent.
+    if ls /lib/ld-musl-*.so.1 >/dev/null 2>&1 \
+        && ! ls /lib64/ld-linux-*.so.* /lib/ld-linux-*.so.* >/dev/null 2>&1; then
+        LIBC="musl"
+    fi
+}
+
+# The platform part of the archive name: linux, linux-musl or macos.
+asset_platform() {
+    if [ "${LIBC}" = "musl" ]; then
+        printf '%s-musl' "${OS}"
+    else
+        printf '%s' "${OS}"
+    fi
+}
+
 # ── Resolve version from GH API ─────────────────────────────────────
 resolve_version() {
     if [ -n "${BOOTINTEL_VERSION:-}" ]; then
@@ -168,7 +212,7 @@ fetch_to() {
 
 # ── Download + verify + install ─────────────────────────────────────
 download_and_install() {
-    ASSET="${BINARY}-v${VERSION}-${ARCH}-${OS}.tar.gz"
+    ASSET="${BINARY}-v${VERSION}-${ARCH}-$(asset_platform).tar.gz"
     RELEASE_URL="https://github.com/${REPO}/releases/download/cli-v${VERSION}"
     ASSET_URL="${RELEASE_URL}/${ASSET}"
     SUMS_URL="${RELEASE_URL}/SHA256SUMS"
@@ -177,7 +221,15 @@ download_and_install() {
     trap 'rm -rf "${_tmp}"' EXIT
 
     msg "downloading ${ASSET}..."
-    fetch_to "${ASSET_URL}" "${_tmp}/${ASSET}"
+    if ! fetch_to "${ASSET_URL}" "${_tmp}/${ASSET}"; then
+        if [ "${LIBC}" = "musl" ]; then
+            err "no musl build of v${VERSION} at ${ASSET_URL}
+This is a musl system (Alpine or similar). musl builds exist from v0.15.1;
+earlier releases have only glibc binaries, which cannot run here.
+Install a newer version, or build from source: cargo install --git https://github.com/${REPO} bootintel"
+        fi
+        err "could not download ${ASSET_URL}"
+    fi
 
     verify_provenance "${_tmp}/${ASSET}"
 
@@ -313,7 +365,18 @@ path_hint() {
 # ── Main ────────────────────────────────────────────────────────────
 main() {
     detect_platform
-    msg "detected: ${OS} ${ARCH}"
+    detect_libc
+    if [ "${LIBC}" = "musl" ]; then
+        msg "detected: ${OS} ${ARCH} (musl)"
+    else
+        msg "detected: ${OS} ${ARCH}"
+    fi
+    # For CI and for checking what would be fetched: print the platform part
+    # of the archive name and stop, without touching the network or the disk.
+    if [ -n "${BOOTINTEL_PRINT_PLATFORM:-}" ]; then
+        printf '%s-%s\n' "${ARCH}" "$(asset_platform)"
+        exit 0
+    fi
     pick_install_dir
     check_existing
     if [ -n "${BOOTINTEL_TARBALL:-}" ]; then

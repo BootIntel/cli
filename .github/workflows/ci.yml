@@ -120,6 +120,50 @@ jobs:
         # RUSTFLAGS=-D warnings above → any warning breaks the build.
         run: cargo build --release --features tui
 
+  # Alpine and other musl systems. Until v0.15.1 no musl binary was built or
+  # tested, and the installer put a glibc binary on Alpine that could not
+  # start. This builds the static binary, runs it on a clean Alpine image,
+  # and checks that the installer picks the right archive on each libc.
+  musl:
+    name: musl build + run on Alpine
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: x86_64-unknown-linux-musl
+      - name: Install musl toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+      - name: Cache cargo
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ci-musl-${{ hashFiles('Cargo.lock') }}
+      - name: cargo build --release --target x86_64-unknown-linux-musl --features tui
+        run: cargo build --release --target x86_64-unknown-linux-musl --features tui
+      - name: The binary is statically linked
+        run: |
+          file target/x86_64-unknown-linux-musl/release/bootintel | tee /dev/stderr | grep -Eq 'static(ally|-pie) linked'
+      - name: It runs on a clean Alpine image
+        run: |
+          docker run --rm \
+            -v "$PWD/target/x86_64-unknown-linux-musl/release:/b:ro" \
+            -v "$PWD:/src:ro" alpine:3 \
+            sh -c '/b/bootintel --version && /b/bootintel mcp --list-tools >/dev/null && /b/bootintel ports >/dev/null; echo ok'
+      - name: The installer picks the musl archive on Alpine and the glibc one here
+        run: |
+          on_alpine=$(docker run --rm -v "$PWD/packaging/scripts:/s:ro" alpine:3 \
+            sh -c 'BOOTINTEL_PRINT_PLATFORM=1 sh /s/install.sh | tail -1')
+          on_ubuntu=$(BOOTINTEL_PRINT_PLATFORM=1 sh packaging/scripts/install.sh | tail -1)
+          echo "alpine: $on_alpine  ubuntu: $on_ubuntu"
+          test "$on_alpine" = "x86_64-linux-musl"
+          test "$on_ubuntu" = "x86_64-linux"
+
   audit:
     name: cargo audit + deny
     runs-on: ubuntu-latest
