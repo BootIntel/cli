@@ -8,6 +8,29 @@ All notable changes to bootintel-cli are documented here. Format follows [Keep a
 
 ## [Unreleased]
 
+## [0.15.1] — 2026-12-19 — runs on Alpine
+
+### Fixed
+- **Alpine and other musl systems can run it.** The Linux archives were linked
+  against glibc. On Alpine the installer detected "linux x86_64", downloaded
+  that archive, verified its checksum, printed "installed" and exited 0, and
+  the binary then failed with "not found", because it needs a loader musl
+  does not have. Each release now also carries statically linked
+  `x86_64-linux-musl` and `aarch64-linux-musl` archives, built natively and
+  run on a clean Alpine image before they are packaged.
+- **`install.sh` picks the right archive.** It detects musl and fetches the
+  `-linux-musl` build. Asked for a release that has none (0.15.0 and
+  earlier), it stops and says why instead of installing a binary that cannot
+  start. `BOOTINTEL_LIBC=musl|gnu` overrides the detection, and
+  `BOOTINTEL_PRINT_PLATFORM=1` prints the choice without installing.
+
+### Changed
+- CI builds the static binary, checks that it is static, runs it on Alpine,
+  and checks the installer's choice on both C libraries.
+- The README links the reference pages for four common boot-log messages.
+
+No change to the CLI's behaviour, flags or output.
+
 ## [0.15.0] — 2026-12-12 — a safer way in
 
 ### Security
