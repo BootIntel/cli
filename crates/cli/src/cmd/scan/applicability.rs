@@ -339,7 +339,14 @@ fn render(args: &Args, sent: &[Component], resp: &Response) -> Result<()> {
         out,
         "  exact_version are anchored; series_upper_bound follows the kernel's"
     )?;
-    writeln!(out, "  own convention for a stable series.")?;
+    writeln!(
+        out,
+        "  own convention for a stable series; oldest_branch_upper is a"
+    )?;
+    writeln!(
+        out,
+        "  release older than every branch the advisory lists as fixed."
+    )?;
     Ok(())
 }
 
