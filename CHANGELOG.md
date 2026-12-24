@@ -8,6 +8,13 @@ All notable changes to bootintel-cli are documented here. Format follows [Keep a
 
 ## [Unreleased]
 
+### Changed
+- **`scan` explains the `oldest_branch_upper` match basis.** The service
+  started returning it on 2026-12-24 for a release older than every branch an
+  advisory lists as fixed (systemd 251.2 against "fixed in 257.13, 258.7 and
+  259.5"). The output printed it in brackets but its legend named only the
+  other three bases.
+
 ## [0.15.1] — 2026-12-19 — runs on Alpine
 
 ### Fixed
