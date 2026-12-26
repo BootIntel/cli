@@ -11,10 +11,11 @@ use std::process::{Command, Output, Stdio};
 
 const BIN: &str = env!("CARGO_BIN_EXE_bootintel");
 
-/// A session with nothing exposed: autoboot cannot be interrupted, images are
+/// A session with nothing exposed: autoboot cannot be interrupted (-2: boot
+/// without checking for a key; -1 would disable autoboot and is exposed), images are
 /// verified, no netboot path, and no bootcmd to rewrite.
 const HARDENED: &str =
-    "=> printenv\nbootdelay=-1\nverify=yes\nEnvironment size: 20/65532 bytes\n=>\n";
+    "=> printenv\nbootdelay=-2\nverify=yes\nEnvironment size: 20/65532 bytes\n=>\n";
 
 /// The same board with the defaults a vendor actually ships.
 const EXPOSED: &str = "=> printenv\nbootdelay=3\nbootcmd=bootm 0x82000000\nverify=no\n\
