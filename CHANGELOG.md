@@ -8,6 +8,25 @@ All notable changes to bootintel-cli are documented here. Format follows [Keep a
 
 ## [Unreleased]
 
+### Fixed
+- **`bootdelay` verdicts followed U-Boot's semantics backwards.** `-1` was
+  reported as hardened and recommended as the fix, but it disables autoboot,
+  so the board waits at the prompt on every boot: it is now `exposed`. `0` is
+  `exposed` too, because U-Boot still checks once for a key that is already
+  pressed. `-2` (boot without checking for a key) is `hardened` only from
+  U-Boot 2021.01; on an older banner it is `exposed`. The remediation now says
+  to use `CONFIG_AUTOBOOT_KEYED` (or `-2` on 2021.01+) and never `-1`
+  (`common/autoboot.c`, `boot/Kconfig`). Same wording as the service.
+- **The U-Boot shell verdict no longer assumes an operator interrupted
+  autoboot.** A failed boot falling back to the prompt reaches it too.
+
+### Changed
+- **`UbootSession` gains `uboot_release: Option<(u32, u32)>`**, read from the
+  `U-Boot YYYY.MM` banner. This is a breaking change for library users who
+  build `UbootSession` with a struct literal (the `bootintel-detectors` crate
+  is published), so the next release takes a minor version bump under the
+  policy above.
+
 ### Changed
 - **`scan` explains the `oldest_branch_upper` match basis.** The service
   started returning it on 2026-12-24 for a release older than every branch an

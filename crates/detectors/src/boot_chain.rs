@@ -52,6 +52,10 @@ pub struct UbootSession {
     pub mtd_device: Option<String>,
     /// Partitions from an `mtdparts` dump, in the order printed.
     pub mtd_partitions: Vec<MtdPartition>,
+    /// `(year, month)` from a `U-Boot YYYY.MM` banner, when the capture has one.
+    /// `bootdelay=-2` only skips the key check from 2021.01, so the verdict
+    /// needs the release to say whether it is hardened.
+    pub uboot_release: Option<(u32, u32)>,
 }
 
 use std::sync::LazyLock;
@@ -327,8 +331,24 @@ fn clip(s: &str, max: usize) -> String {
 ///
 /// `bdinfo` and `mtdparts` parsing is deliberately not ported: nothing in the
 /// verdict reads them, and an unused second implementation is pure drift risk.
+static RE_UBOOT_RELEASE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"U-Boot (?:SPL )?(20\d\d)\.(\d\d)").unwrap());
+
+/// One wording for closing the autoboot window, matching the service's
+/// AUTOBOOT_REMEDIATION. `-1` is NOT it: it disables autoboot, so the board
+/// waits at the prompt on every boot (common/autoboot.c).
+const AUTOBOOT_REMEDIATION: &str = "Build with CONFIG_AUTOBOOT_KEYED and a non-trivial stop \
+string (or a hashed one with CONFIG_AUTOBOOT_ENCRYPTION). On U-Boot 2021.01 or later, \
+bootdelay=-2 also boots without checking for a key. Do not use bootdelay=-1: it disables \
+autoboot and leaves the board waiting at the prompt.";
+
 pub fn parse_session(log: &str) -> UbootSession {
     let mut s = UbootSession::default();
+    if let Some(c) = RE_UBOOT_RELEASE.captures(log) {
+        if let (Ok(y), Ok(m)) = (c[1].parse::<u32>(), c[2].parse::<u32>()) {
+            s.uboot_release = Some((y, m));
+        }
+    }
     let mut in_env_dump = false;
     // Buffered against the chance an `Environment size:` line is coming.
     // Bounded, and discarded the moment the run of KEY=value lines breaks, so
@@ -490,17 +510,16 @@ pub fn verdict(s: &UbootSession, bi: &BootIntegrity) -> Vec<Verdict> {
         &mut out,
         "U-Boot shell reached",
         "confirmed",
-        "An operator interrupted autoboot and got a command prompt. Everything below \
-       was read from the device, not inferred from its boot output.",
+        "The capture reaches a U-Boot command prompt, whether by an interrupted countdown or \
+         a failed boot falling back to the shell. Everything below was read from the device, \
+         not inferred from its boot output.",
         if s.evidence.is_empty() {
             "U-Boot prompt"
         } else {
             &s.evidence
         },
         "high",
-        Some(
-            "Set bootdelay=-1 and build with CONFIG_AUTOBOOT_KEYED so the prompt needs a password.",
-        ),
+        Some(AUTOBOOT_REMEDIATION),
     );
 
     // Image verification, preferring what was observed over what was configured.
@@ -649,25 +668,55 @@ pub fn verdict(s: &UbootSession, bi: &BootIntegrity) -> Vec<Verdict> {
                     "info",
                     None,
                 ),
-                Ok(d) if d < 0 => v(
+                Ok(-1) => v(
                     &mut out,
                     "Autoboot delay",
-                    "hardened",
-                    "bootdelay is negative, so autoboot cannot be interrupted by a keypress. \
-                     The prompt was still reached, so something else allowed it.",
+                    "exposed",
+                    "bootdelay is -1, which disables autoboot: the board stops at the U-Boot \
+                     prompt on every boot, so anyone on the console gets a shell without racing \
+                     a countdown.",
                     &ev,
-                    "medium",
-                    None,
+                    "high",
+                    Some(AUTOBOOT_REMEDIATION),
                 ),
+                Ok(d) if d < -1 => match s.uboot_release {
+                    Some(rel) if rel < (2021, 1) => v(
+                        &mut out,
+                        "Autoboot delay",
+                        "exposed",
+                        &format!(
+                            "bootdelay is {d}, but this U-Boot predates 2021.01, where a \
+                             negative delay other than -1 still checks once for a key that is \
+                             already pressed. Holding a key during power-on can stop it."
+                        ),
+                        &ev,
+                        "medium",
+                        Some(AUTOBOOT_REMEDIATION),
+                    ),
+                    _ => v(
+                        &mut out,
+                        "Autoboot delay",
+                        "hardened",
+                        &format!(
+                            "bootdelay is {d}: from U-Boot 2021.01, autoboot runs without \
+                             checking for a key. If the prompt was still reached, something else \
+                             allowed it."
+                        ),
+                        &ev,
+                        "medium",
+                        None,
+                    ),
+                },
                 Ok(0) => v(
                     &mut out,
                     "Autoboot delay",
-                    "hardened",
-                    "bootdelay is 0: no interrupt window. The prompt was still reached, so \
-                     something else allowed it.",
+                    "exposed",
+                    "bootdelay is 0: there is no countdown, but U-Boot still checks once for \
+                     a key that is already pressed, so holding a key during power-on can stop \
+                     autoboot.",
                     &ev,
                     "medium",
-                    None,
+                    Some(AUTOBOOT_REMEDIATION),
                 ),
                 Ok(d) => v(
                     &mut out,
@@ -679,7 +728,7 @@ pub fn verdict(s: &UbootSession, bi: &BootIntegrity) -> Vec<Verdict> {
                     ),
                     &ev,
                     "high",
-                    Some("Set bootdelay=-1 and require a password (CONFIG_AUTOBOOT_KEYED)."),
+                    Some(AUTOBOOT_REMEDIATION),
                 ),
             }
         }
