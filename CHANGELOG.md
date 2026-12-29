@@ -8,6 +8,18 @@ All notable changes to bootintel-cli are documented here. Format follows [Keep a
 
 ## [Unreleased]
 
+## [0.16.0] — 2026-12-29 — the right bootdelay advice
+
+### Upgrade notes
+- **`verdict --gate-exposed` can now fail where it passed before.** A board
+  with `bootdelay=-1` or `bootdelay=0` used to be reported hardened; both are
+  now `exposed` (see Fixed), so a pipeline gating on exposed verdicts will
+  stop such a board. That is the correct outcome, not a regression.
+- **Library users of `bootintel-detectors`:** `UbootSession` has a new public
+  field, so code that builds it with a struct literal needs
+  `..Default::default()` or the new field. This is the reason for the minor
+  version bump.
+
 ### Fixed
 - **`bootdelay` verdicts followed U-Boot's semantics backwards.** `-1` was
   reported as hardened and recommended as the fix, but it disables autoboot,
@@ -22,12 +34,7 @@ All notable changes to bootintel-cli are documented here. Format follows [Keep a
 
 ### Changed
 - **`UbootSession` gains `uboot_release: Option<(u32, u32)>`**, read from the
-  `U-Boot YYYY.MM` banner. This is a breaking change for library users who
-  build `UbootSession` with a struct literal (the `bootintel-detectors` crate
-  is published), so the next release takes a minor version bump under the
-  policy above.
-
-### Changed
+  `U-Boot YYYY.MM` banner, so the `-2` verdict can depend on the release.
 - **`scan` explains the `oldest_branch_upper` match basis.** The service
   started returning it on 2026-12-24 for a release older than every branch an
   advisory lists as fixed (systemd 251.2 against "fixed in 257.13, 258.7 and
@@ -886,7 +893,9 @@ Initial release. All six subcommands live; five branch-based milestones (M1-M5) 
 - PDF report download subcommand — server-side endpoint exists but no client-side wrapper yet.
 - Windows support — the Rust code compiles for Windows and the release workflow builds it, but install.sh doesn't handle Windows yet (`.ps1` installer is a follow-up).
 
-[Unreleased]: https://github.com/bootintel/cli/compare/cli-v0.15.0...HEAD
+[Unreleased]: https://github.com/bootintel/cli/compare/cli-v0.16.0...HEAD
+[0.16.0]: https://github.com/bootintel/cli/releases/tag/cli-v0.16.0
+[0.15.1]: https://github.com/bootintel/cli/releases/tag/cli-v0.15.1
 [0.15.0]: https://github.com/bootintel/cli/releases/tag/cli-v0.15.0
 [0.14.0]: https://github.com/bootintel/cli/releases/tag/cli-v0.14.0
 [0.13.0]: https://github.com/bootintel/cli/releases/tag/cli-v0.13.0
