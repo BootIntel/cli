@@ -286,26 +286,44 @@ jobs:
           cat release-assets/SHA256SUMS
 
       - name: Write release notes
+        # The notes are this version's CHANGELOG section, so the published
+        # release says what changed. They used to read "Release notes: see
+        # CHANGELOG.md" plus "This is a DRAFT", and publishing the draft kept
+        # both, so every release from 0.4.0 to 0.16.0 told visitors it was an
+        # unfinished draft (found and rewritten 2026-12-30). Fails rather than
+        # publishing empty notes when the section is missing.
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
-          cat > RELEASE_NOTES.md <<'NOTES'
-          Release notes: see CHANGELOG.md.
-
-          This is a DRAFT — publish manually after verifying artifacts.
-
-          ## Verify what you downloaded
-
-          Checksums are in `SHA256SUMS`:
-
-              sha256sum -c SHA256SUMS --ignore-missing
-
-          Every archive also carries a signed build-provenance attestation,
-          so you can confirm it was produced by this repository's release
-          workflow rather than by someone's laptop:
-
-              gh attestation verify <archive> --repo BootIntel/cli
-          NOTES
-          # Strip the leading indentation the YAML block required.
-          sed -i 's/^          //' RELEASE_NOTES.md
+          python3 - <<'PY'
+          import os, re, sys
+          version = os.environ["VERSION"]
+          changelog = open("CHANGELOG.md", encoding="utf-8").read()
+          head = re.search(r"^## \[" + re.escape(version) + r"\]([^\n]*)\n", changelog, re.M)
+          if not head:
+              sys.exit(f"CHANGELOG.md has no '## [{version}]' section; write it before releasing.")
+          nxt = re.search(r"^## \[", changelog[head.end():], re.M)
+          section = changelog[head.end(): head.end() + nxt.start() if nxt else len(changelog)].strip()
+          if not section:
+              sys.exit(f"The '## [{version}]' section in CHANGELOG.md is empty.")
+          parts = [p.strip() for p in head.group(1).split("\u2014") if p.strip()]
+          tagline = parts[1] if len(parts) > 1 else ""
+          lead = (f"**{tagline[0].upper()}{tagline[1:]}.** " if tagline else "") + (
+              "Full history in [CHANGELOG.md](https://github.com/BootIntel/cli/blob/main/CHANGELOG.md).")
+          install = ("## Install\n\n"
+                     "    brew tap bootintel/tap && brew install bootintel   # or: brew upgrade bootintel\n\n"
+                     "or download the archive for your platform below. On Alpine and other musl systems, "
+                     "use a `-linux-musl` archive.")
+          verify = ("## Verify what you downloaded\n\n"
+                    "Checksums are in `SHA256SUMS`:\n\n"
+                    "    sha256sum -c SHA256SUMS --ignore-missing\n\n"
+                    "Every archive also carries a signed build-provenance attestation,\n"
+                    "so you can confirm it was produced by this repository's release\n"
+                    "workflow rather than by someone's laptop:\n\n"
+                    "    gh attestation verify <archive> --repo BootIntel/cli")
+          open("RELEASE_NOTES.md", "w", encoding="utf-8").write(
+              "\n\n".join([lead, section, install, verify]) + "\n")
+          PY
           cat RELEASE_NOTES.md
 
       - name: Create GH Release DRAFT
