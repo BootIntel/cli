@@ -140,9 +140,6 @@ iwr -useb https://raw.githubusercontent.com/bootintel/cli/main/packaging/scripts
 # Homebrew (Linux + macOS):
 brew tap bootintel/tap && brew install bootintel
 
-# Docker:
-docker run --rm -i ghcr.io/bootintel/cli:latest scan - < boot.log
-
 # Nix flake (in-repo):
 nix run github:bootintel/cli -- version
 
@@ -192,12 +189,6 @@ Every archive also carries a signed [build-provenance attestation](https://docs.
 
 ```sh
 gh attestation verify bootintel-v0.4.0-x86_64-linux.tar.gz --repo BootIntel/cli
-```
-
-Container images are attested the same way:
-
-```sh
-gh attestation verify oci://ghcr.io/bootintel/cli:latest --repo BootIntel/cli
 ```
 
 ## Build from source
@@ -341,15 +332,7 @@ Binary cost: 149 KiB when the feature is on (2.87 MiB no-tui → 2.96 MiB with-t
 
 ## Distribution
 
-Build infrastructure is shipped. To cut a release:
-
-1. Bump `crates/cli/Cargo.toml` version (also affects `bootintel-detectors` via workspace inheritance).
-2. Update `CHANGELOG.md` — move `[Unreleased]` items into a new `[X.Y.Z]` section.
-3. Merge to `main` (or run from a branch — the workflow accepts any ref).
-4. Actions → cli-release → Run workflow → enter the version (e.g. `0.1.0`), leave `dry_run` off, tick `publish_docker` if you also want the ghcr image.
-5. Wait ~15 minutes. Actions produces a DRAFT release with 5 tarballs + SHA256SUMS.
-6. Review the artifacts, then publish the draft manually. Nothing is public until you hit "Publish release".
-7. Once published, populate `packaging/homebrew/bootintel.rb` SHA256 values + create `Zenofex/homebrew-bootintel` tap.
+Releases are cut from GitHub Actions; the full checklist, including the Homebrew tap, is in [docs/releasing.md](docs/releasing.md).
 
 Files:
 
