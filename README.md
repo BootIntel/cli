@@ -140,13 +140,10 @@ iwr -useb https://raw.githubusercontent.com/bootintel/cli/main/packaging/scripts
 # Homebrew (Linux + macOS):
 brew tap bootintel/tap && brew install bootintel
 
-# Docker:
-docker run --rm -i ghcr.io/bootintel/cli:latest scan - < boot.log
-
 # Nix flake (in-repo):
 nix run github:bootintel/cli -- version
 
-# Cargo (from crates.io):
+# Cargo (from crates.io; currently 0.13.0, behind the GitHub releases):
 cargo install bootintel
 
 # Cargo (from a source checkout):
@@ -176,7 +173,7 @@ Pin to a release tag (`@cli-v0.4.0`) or a commit SHA — **never `@main`** (a co
 
 **Homebrew:** `brew tap bootintel/tap && brew install bootintel`. The tap lives at [BootIntel/homebrew-tap](https://github.com/BootIntel/homebrew-tap) and installs the published release binary, verified against the SHA-256 the release workflow publishes. `packaging/homebrew/bootintel.rb` in this repo is the template the tap's formula is generated from; the tap is the one that ships.
 
-**crates.io:** `cargo install bootintel` installs the latest published release. It builds from source, so it needs a Rust toolchain and takes a few minutes; the one-liner above drops a prebuilt binary in seconds. See [docs/releasing.md](docs/releasing.md) for how releases are cut.
+**crates.io:** `cargo install bootintel` installs the version published to crates.io, which currently lags the GitHub releases (crates.io has 0.13.0). For the latest release use the one-liner, Homebrew or a release archive. It also builds from source, so it needs a Rust toolchain and takes a few minutes; the one-liner above drops a prebuilt binary in seconds. See [docs/releasing.md](docs/releasing.md) for how releases are cut.
 
 **Windows:** the one-liner above downloads + SHA256-verifies the latest release, extracts `bootintel.exe` into `$env:USERPROFILE\.local\bin`, and prints a `setx PATH` line if that dir isn't already on your PATH. Override with `$env:BOOTINTEL_VERSION` / `$env:BOOTINTEL_INSTALL_DIR`, or use `$env:BOOTINTEL_TARBALL` for offline installs. Currently x86_64 only — ARM64 users need `cargo install --path crates/cli --features tui`.
 
@@ -192,12 +189,6 @@ Every archive also carries a signed [build-provenance attestation](https://docs.
 
 ```sh
 gh attestation verify bootintel-v0.4.0-x86_64-linux.tar.gz --repo BootIntel/cli
-```
-
-Container images are attested the same way:
-
-```sh
-gh attestation verify oci://ghcr.io/bootintel/cli:latest --repo BootIntel/cli
 ```
 
 ## Build from source
@@ -341,15 +332,7 @@ Binary cost: 149 KiB when the feature is on (2.87 MiB no-tui → 2.96 MiB with-t
 
 ## Distribution
 
-Build infrastructure is shipped. To cut a release:
-
-1. Bump `crates/cli/Cargo.toml` version (also affects `bootintel-detectors` via workspace inheritance).
-2. Update `CHANGELOG.md` — move `[Unreleased]` items into a new `[X.Y.Z]` section.
-3. Merge to `main` (or run from a branch — the workflow accepts any ref).
-4. Actions → cli-release → Run workflow → enter the version (e.g. `0.1.0`), leave `dry_run` off, tick `publish_docker` if you also want the ghcr image.
-5. Wait ~15 minutes. Actions produces a DRAFT release with 5 tarballs + SHA256SUMS.
-6. Review the artifacts, then publish the draft manually. Nothing is public until you hit "Publish release".
-7. Once published, populate `packaging/homebrew/bootintel.rb` SHA256 values + create `Zenofex/homebrew-bootintel` tap.
+Releases are cut from GitHub Actions; the full checklist, including the Homebrew tap, is in [docs/releasing.md](docs/releasing.md).
 
 Files:
 
