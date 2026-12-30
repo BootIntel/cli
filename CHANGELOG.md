@@ -8,7 +8,7 @@ All notable changes to bootintel-cli are documented here. Format follows [Keep a
 
 ## [Unreleased]
 
-## [0.16.0] — 2026-12-29 — the right bootdelay advice
+## [0.16.0] — 2026-12-30 — the right bootdelay advice
 
 ### Upgrade notes
 - **`verdict --gate-exposed` can now fail where it passed before.** A board

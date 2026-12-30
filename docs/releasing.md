@@ -44,6 +44,9 @@ having no brew line at all.
    `[Unreleased]` changelog section. Forgetting the second bump fails
    `cargo update -w` immediately with "required by package bootintel", so it
    cannot reach a release, but it is the step that gets missed.
+   The promoted section becomes the release notes, so give it the full header,
+   `## [X.Y.Z] — YYYY-MM-DD — a one-line summary`, dated the day you expect to
+   publish. The workflow refuses to build a release whose section is missing.
    Versioning policy is documented at the top of `CHANGELOG.md`. The crate is
    pre-1.0, so the leading zero is the major component: a breaking change
    moves the minor, not the major.
@@ -51,8 +54,10 @@ having no brew line at all.
 3. Dispatch `cli-release` from `main` with the version, no leading `v`.
    Leave `publish_crates` off for a first pass if you want to inspect the
    binaries before anything reaches crates.io.
-4. The workflow builds five targets, attaches `SHA256SUMS`, attests build
-   provenance, and creates a **draft** release.
+4. The workflow builds seven targets (Linux x86_64 and aarch64, each glibc and
+   musl; macOS x86_64 and aarch64; Windows x86_64), attaches `SHA256SUMS`,
+   attests build provenance, and creates a **draft** release whose notes are
+   the version's changelog section plus install and verification steps.
 5. Verify before publishing the draft. At minimum, download one archive and
    check it against the published checksum, then run the binary:
 
@@ -65,6 +70,10 @@ having no brew line at all.
    Checking the checksum matters more than it looks: it proves the artifact and
    the checksum came from the same build, which is the whole point of shipping
    both.
+
+   Read the draft's notes as a visitor would. Until 2026-12-30 they said "This
+   is a DRAFT", publishing kept that line, and every release from 0.4.0 to
+   0.16.0 carried it until they were rewritten.
 6. Publish the draft and mark it latest. That creates the tag on the released
    commit.
 7. **Move the Homebrew tap.** Update `Formula/bootintel.rb` in
