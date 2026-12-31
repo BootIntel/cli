@@ -8,6 +8,39 @@ All notable changes to bootintel-cli are documented here. Format follows [Keep a
 
 ## [Unreleased]
 
+## [0.16.1] — 2026-12-31 — vendor U-Boot prompts
+
+### Upgrade notes
+- **`verdict --gate-exposed` can now fail where it passed before.** A capture
+  whose only U-Boot prompt was a vendor one (`Marvell>>`, `RTL9300#`) used to
+  produce no boot-chain verdicts at all. It now gets them, including any
+  `exposed` ones. That is the correct outcome, not a regression.
+
+### Fixed
+- **Vendor U-Boot prompts are recognised.** `verdict` only knew `=>`,
+  `u-boot>` and `name =>`, so a session at `Marvell>>`, `RTL9300#` or
+  `anyka$` was read as no session. Because `#` and `$` are also every Unix
+  shell's prompt, those shapes count only when the command typed is one only
+  U-Boot has (`printenv`, `setenv`, `saveenv`, `bootm`, `tftpboot`, and
+  similar) and the kernel has not started. A bare `>>` counts once a U-Boot
+  banner has been seen, which covers a failed boot falling back to the
+  prompt. `sh-5.1# printenv` after `Linux version` does not count. Found by
+  running the engine on 12 public boot logs it had never seen.
+- **A wrapped value after a visible `printenv` is no longer cut at the
+  wrap.** A long variable that the terminal wrapped onto a second line was
+  rejoined only when the environment was recognised after the fact from
+  `Environment size:`, not when the `printenv` command itself was in the
+  capture.
+
+### Changed
+- **The shell evidence is now the prompt itself** where one is recognised
+  (for example `RTL8672 # printenv`), not the later `Environment size:` line.
+- **Release notes are built from this changelog**, and the release workflow
+  fails if the version's section is missing. Earlier releases shipped notes
+  that still said "This is a DRAFT".
+- **README:** the Docker instructions are removed (no image is published), and
+  the release steps point at `docs/releasing.md`.
+
 ## [0.16.0] — 2026-12-30 — the right bootdelay advice
 
 ### Upgrade notes
