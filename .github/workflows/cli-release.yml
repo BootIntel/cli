@@ -46,6 +46,11 @@ on:
         required: false
         type: boolean
         default: false
+      crates_only:
+        description: 'Publish an EXISTING release (tag cli-vVERSION) to crates.io only: no build, no GitHub release. Needs publish_crates.'
+        required: false
+        type: boolean
+        default: false
       publish_crates:
         description: 'Also publish bootintel-detectors + bootintel-cli to crates.io (needs CARGO_REGISTRY_TOKEN)'
         required: false
@@ -82,6 +87,10 @@ permissions:
 jobs:
   build:
     name: build ${{ matrix.target }}
+    # crates_only publishes a release that already exists. Rebuilding it would
+    # reach `gh release create`, which fails on the existing tag, and the
+    # crates job behind it would never run.
+    if: ${{ !inputs.crates_only }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -255,7 +264,7 @@ jobs:
   release:
     name: create release draft
     needs: build
-    if: '!inputs.dry_run'
+    if: ${{ !inputs.dry_run && !inputs.crates_only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -339,7 +348,7 @@ jobs:
   docker:
     name: build + push docker image
     needs: build
-    if: inputs.publish_docker && !inputs.dry_run
+    if: inputs.publish_docker && !inputs.dry_run && !inputs.crates_only
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -382,10 +391,28 @@ jobs:
   publish-crates:
     name: publish to crates.io
     needs: release
-    if: inputs.publish_crates && !inputs.dry_run
+    # With crates_only the release job is skipped on purpose, and a skipped
+    # dependency skips this job unless the condition says otherwise.
+    if: >-
+      ${{ !cancelled() && inputs.publish_crates && !inputs.dry_run &&
+          (needs.release.result == 'success' || inputs.crates_only) }}
     runs-on: ubuntu-latest
     steps:
+      # crates_only publishes exactly what was released: the tag, not main.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.crates_only && format('cli-v{0}', inputs.version) || github.sha }}
+
+      # A crates.io version is permanent, so check what is about to go out is
+      # the version asked for before anything is published.
+      - name: Check the checked-out version
+        run: |
+          have="$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
+          if [ "$have" != "${{ inputs.version }}" ]; then
+            echo "::error::Cargo.toml says $have, not ${{ inputs.version }}."
+            exit 1
+          fi
+          echo "publishing $have from $(git rev-parse --short HEAD)"
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
