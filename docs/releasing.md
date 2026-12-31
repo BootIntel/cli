@@ -127,3 +127,12 @@ The crate was `bootintel-cli` for exactly one release, 0.4.1, which has been
 yanked. crates.io cannot rename a crate, so the move was to publish under
 the new name and yank the old. The old name stays reserved under this
 account either way, so nobody else can claim it.
+
+## Publishing an existing release to crates.io
+
+If a release went out with `publish_crates` off, dispatch `cli-release` again
+with the same version and both `publish_crates` and `crates_only` on. That
+skips the build and the GitHub release, checks out the `cli-vX.Y.Z` tag, and
+refuses to publish unless its `Cargo.toml` names that version. Without
+`crates_only`, the run would fail at `gh release create` on the existing tag
+and never reach the crates job.
