@@ -71,6 +71,70 @@ use regex::Regex;
 static RE_PROMPT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^\s*(?:=>|u-?boot\s*[>#]|[\w.-]+\s*=>)\s*(\S.*)?$").unwrap());
 
+// Vendor prompts in the other common shapes: `Marvell>>`, `RTL9300#`,
+// `anyka$`. `#` and `$` are also every Unix shell's prompt, so these need
+// proof the default `=>` does not: a command only U-Boot has, typed before the
+// kernel started. `>>` may stand bare once the capture has shown U-Boot.
+// Same patterns, same rule, as `_vendor_prompt` in uboot_env.py.
+static RE_VENDOR_PROMPT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^\s*([A-Za-z][\w.-]{1,23})\s?(>>|#|\$)\s*(?:#\s*)?(\S.*)?$").unwrap()
+});
+const UBOOT_ONLY_CMDS: &[&str] = &[
+    "printenv",
+    "setenv",
+    "saveenv",
+    "bootm",
+    "bootz",
+    "booti",
+    "bootd",
+    "tftpboot",
+    "bdinfo",
+    "mtdparts",
+    "fatload",
+    "fatls",
+    "ext4load",
+    "ext4ls",
+    "sf",
+    "nand",
+    "loadb",
+    "loady",
+    "loadx",
+    "bootp",
+    "ubifsmount",
+    "ubifsload",
+    "pxe",
+    "sysboot",
+];
+static RE_SHELL_NAME: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^(?:ba|z|da|k|c|tc|a|fi)?sh(?:-[\d.]+)?$|^(?:bash|busybox)$").unwrap()
+});
+static RE_UBOOT_BANNER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)U-Boot\s+(\d[\w.+-]*)").unwrap());
+static RE_KERNEL_BANNER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)Linux version ([\d.]+[-\w.]*)").unwrap());
+
+/// The typed command if `line` is a vendor U-Boot prompt, else None.
+fn vendor_prompt(line: &str, kernel_seen: bool, uboot_seen: bool) -> Option<String> {
+    if kernel_seen {
+        return None;
+    }
+    let caps = RE_VENDOR_PROMPT.captures(line)?;
+    let name = &caps[1];
+    let shape = &caps[2];
+    let typed = caps.get(3).map(|m| m.as_str().trim()).unwrap_or("");
+    if RE_SHELL_NAME.is_match(name) {
+        return None;
+    }
+    let first = typed.split_whitespace().next().unwrap_or("").to_lowercase();
+    if UBOOT_ONLY_CMDS.contains(&first.as_str()) {
+        return Some(typed.to_string());
+    }
+    if shape == ">>" && uboot_seen && (typed.is_empty() || first.chars().all(char::is_alphabetic)) {
+        return Some(typed.to_string());
+    }
+    None
+}
+
 // The definitive marker that a printenv dump just happened: U-Boot prints
 // this as the last line of `printenv`.
 static RE_ENV_SIZE: LazyLock<Regex> =
@@ -356,6 +420,12 @@ pub fn parse_session(log: &str) -> UbootSession {
     // dump is one contiguous block.
     let mut candidates: Vec<(String, String)> = Vec::new();
     let mut continuations = 0usize;
+    // The key a wrapped line belongs to inside a dump that followed a visible
+    // `printenv`. Only the buffered path rejoined wraps before, so a
+    // recognised `RTL8672 # printenv` truncated a wrapped value.
+    let mut live_key: Option<String> = None;
+    let mut kernel_seen = false;
+    let mut uboot_seen = false;
 
     fn note(s: &mut UbootSession, line: &str) {
         if !s.reached {
@@ -366,18 +436,29 @@ pub fn parse_session(log: &str) -> UbootSession {
 
     for raw in log.lines() {
         let line = raw.trim_end_matches(['\r', '\n']);
+        if RE_KERNEL_BANNER.is_match(line) {
+            kernel_seen = true;
+        } else if RE_UBOOT_BANNER.is_match(line) {
+            uboot_seen = true;
+        }
 
         // The prompt itself. Also the boundary that closes an env dump:
         // anything after a fresh prompt is a new command's output.
-        if let Some(caps) = RE_PROMPT.captures(line) {
+        let typed = match RE_PROMPT.captures(line) {
+            Some(caps) => Some(
+                caps.get(1)
+                    .map(|m| m.as_str().to_string())
+                    .unwrap_or_default(),
+            ),
+            None => vendor_prompt(line, kernel_seen, uboot_seen || s.reached),
+        };
+        if let Some(typed) = typed {
             note(&mut s, line);
-            let typed = caps
-                .get(1)
-                .map(|m| m.as_str().trim().to_ascii_lowercase())
-                .unwrap_or_default();
+            let typed = typed.trim().to_ascii_lowercase();
             in_env_dump = ["printenv", "print", "env print"]
                 .iter()
                 .any(|p| typed.starts_with(p));
+            live_key = None;
             continue;
         }
 
@@ -404,7 +485,13 @@ pub fn parse_session(log: &str) -> UbootSession {
                 // First write wins: U-Boot prints each variable once, and a
                 // later identical-looking line is more likely log noise than
                 // a redefine.
-                s.env.entry(key).or_insert(value);
+                if s.env.contains_key(&key) {
+                    live_key = None;
+                } else {
+                    s.env.insert(key.clone(), value);
+                    live_key = Some(key);
+                }
+                continuations = 0;
             } else {
                 continuations = 0;
                 if candidates.len() < 256 {
@@ -465,6 +552,18 @@ pub fn parse_session(log: &str) -> UbootSession {
         // has no `KEY=`. Treating it as a boundary discarded whole
         // environments. Append instead, bounded: a couple of wrapped lines is
         // normal, a long run means the dump ended and this is ordinary output.
+        if in_env_dump {
+            if let Some(k) = live_key.clone() {
+                if continuations < 3 {
+                    continuations += 1;
+                    if let Some(v) = s.env.get_mut(&k) {
+                        *v = clip(&(v.clone() + line.trim()), 1024);
+                    }
+                    continue;
+                }
+                live_key = None;
+            }
+        }
         if !candidates.is_empty() && continuations < 3 {
             continuations += 1;
             let last = candidates.last_mut().expect("checked non-empty");

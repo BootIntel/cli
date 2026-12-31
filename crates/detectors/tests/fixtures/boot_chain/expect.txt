@@ -111,9 +111,31 @@
     evidence Environment size: 30/65532 bytes
     detail The environment occupies 30 of 65532 bytes of writable storage, so `saveenv` can persist a change across reboots.
     remediation Build with a read-only or signed environment for production.
+## fixture vendor-prompt.log fnv1a64=84c935652247a679
+  reached true
+  evidence Marvell>>
+  env_bytes
+  verdict
+    title U-Boot shell reached
+    state confirmed
+    severity high
+    evidence Marvell>>
+    detail The capture reaches a U-Boot command prompt, whether by an interrupted countdown or a failed boot falling back to the shell. Everything below was read from the device, not inferred from its boot output.
+    remediation Build with CONFIG_AUTOBOOT_KEYED and a non-trivial stop string (or a hashed one with CONFIG_AUTOBOOT_ENCRYPTION). On U-Boot 2021.01 or later, bootdelay=-2 also boots without checking for a key. Do not use bootdelay=-1: it disables autoboot and leaves the board waiting at the prompt.
+  verdict
+    title Environment not captured
+    state unknown
+    severity info
+    evidence Marvell>>
+    detail The shell was reached but no printenv output was captured, so the boot chain below could not be assessed. Run `printenv` at the prompt.
+    remediation
+## fixture lookalike-prompts.log fnv1a64=779bd93d035cb550
+  reached false
+  evidence
+  env_bytes
 ## fixture wrapped-env.log fnv1a64=d9045b90819c7e40
   reached true
-  evidence Environment size: 843/65532 bytes
+  evidence RTL8672 # printenv
   env_bytes 843/65532
   env addmisc=setenv bootargs 'console=ttyS0,115200 mem=32M root=/dev/sda1 rootdelay=10'
   env addmtd=setenv bootargs 'console=ttyS0,115200 mem=32M root=31:3'
@@ -136,7 +158,7 @@
     title U-Boot shell reached
     state confirmed
     severity high
-    evidence Environment size: 843/65532 bytes
+    evidence RTL8672 # printenv
     detail The capture reaches a U-Boot command prompt, whether by an interrupted countdown or a failed boot falling back to the shell. Everything below was read from the device, not inferred from its boot output.
     remediation Build with CONFIG_AUTOBOOT_KEYED and a non-trivial stop string (or a hashed one with CONFIG_AUTOBOOT_ENCRYPTION). On U-Boot 2021.01 or later, bootdelay=-2 also boots without checking for a key. Do not use bootdelay=-1: it disables autoboot and leaves the board waiting at the prompt.
   verdict
@@ -183,7 +205,7 @@
     remediation Build with a read-only or signed environment for production.
 ## fixture netboot-env.log fnv1a64=7bdd28de3f7c9c15
   reached true
-  evidence Environment size: 1524/65532 bytes
+  evidence Gwell7102 # printenv
   env_bytes 1524/65532
   env arm_freq=0x00112032
   env baudrate=115200
@@ -221,7 +243,7 @@
     title U-Boot shell reached
     state confirmed
     severity high
-    evidence Environment size: 1524/65532 bytes
+    evidence Gwell7102 # printenv
     detail The capture reaches a U-Boot command prompt, whether by an interrupted countdown or a failed boot falling back to the shell. Everything below was read from the device, not inferred from its boot output.
     remediation Build with CONFIG_AUTOBOOT_KEYED and a non-trivial stop string (or a hashed one with CONFIG_AUTOBOOT_ENCRYPTION). On U-Boot 2021.01 or later, bootdelay=-2 also boots without checking for a key. Do not use bootdelay=-1: it disables autoboot and leaves the board waiting at the prompt.
   verdict

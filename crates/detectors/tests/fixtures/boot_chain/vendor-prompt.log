@@ -1,0 +1,9 @@
+U-Boot 2011.12-SYNO (Oct 01 2021 - 12:00:00)
+
+SoC:   MV6710 A1
+ERROR: can't get kernel image!
+Marvell>>
+Marvell>> setenv bootcmd "bootm f4110000"
+Marvell>> saveenv
+Saving Environment to SPI Flash...
+Writing to SPI flash.....done
