@@ -8,6 +8,23 @@ All notable changes to bootintel-cli are documented here. Format follows [Keep a
 
 ## [Unreleased]
 
+### Upgrade notes
+- **`bootintel verdict` exits 0, not 3, on a plain boot that printed an
+  image check.** Exit 3 still means nothing was assessed; a capture with no
+  U-Boot session, no image check and no kernel posture still gets it. This is
+  an exit-code policy change, so under the policy above the next release is a
+  minor bump (0.17.0), not a patch.
+
+### Changed
+- **Image checks and the HAB fuse are reported without a U-Boot shell.** A
+  normal boot prints `Verifying Hash Integrity ... sha1+ OK` or
+  `Verifying Checksum ... OK`, and the verdict used to discard it unless the
+  capture also reached a prompt. 11 of 12 public boot logs tested had one and
+  no prompt. The `U-Boot shell reached` entry and every verdict read from the
+  environment still need the prompt. `verdict` prints the check and still
+  says `no U-Boot session`; the MCP `boot_chain_verdict` tool returns it with
+  `session_reached: false` (#61).
+
 ## [0.16.1] — 2026-12-31 — vendor U-Boot prompts
 
 ### Upgrade notes
