@@ -363,6 +363,22 @@
     evidence Environment size: 1650/4091 bytes
     detail The environment occupies 1650 of 4091 bytes of writable storage, so `saveenv` can persist a change across reboots.
     remediation Build with a read-only or signed environment for production.
+## fixture shellless-fit-hash.log fnv1a64=a18a503fa9cf94b8
+  reached false
+  evidence
+  env_bytes
+  integrity image_check=fit_hash
+  integrity image_check_result=passed
+  integrity image_check_evidence=Verifying Hash Integrity ... sha1+ OK
+  integrity image_hash_algorithms=sha1
+  integrity env_crc_failed=*** Warning - bad CRC, using default environment
+  verdict
+    title Image verification
+    state confirmed
+    severity medium
+    evidence Verifying Hash Integrity ... sha1+ OK
+    detail The bootloader checked the image before booting it, using a FIT hash (sha1), and the check passed. That proves the image was not corrupt. It is not a signature: anyone who can write the image can recompute the checksum, so this stops bit-rot rather than an attacker.
+    remediation Move to signed FIT images (CONFIG_FIT_SIGNATURE) so a deliberate modification is detected and not just a corrupt one.
 ## fixture selinux-ignored.log fnv1a64=dbd9548b004fc0d9
   reached false
   evidence

@@ -599,27 +599,31 @@ fn v(
 ///
 /// The boot log can say autoboot looks interruptible. The environment says
 /// what happens when you interrupt it, and whether you can change what boots.
+///
+/// What the bootloader DID (an image check, the HAB fuse state) is reported
+/// whether or not a shell was reached, because a normal boot prints it and
+/// there is no prompt to gate on. Only the shell entry and everything read
+/// from the environment need the prompt. Same rule as the service.
 pub fn verdict(s: &UbootSession, bi: &BootIntegrity) -> Vec<Verdict> {
     let mut out = Vec::new();
-    if !s.reached {
-        return out;
-    }
 
-    v(
-        &mut out,
-        "U-Boot shell reached",
-        "confirmed",
-        "The capture reaches a U-Boot command prompt, whether by an interrupted countdown or \
-         a failed boot falling back to the shell. Everything below was read from the device, \
-         not inferred from its boot output.",
-        if s.evidence.is_empty() {
-            "U-Boot prompt"
-        } else {
-            &s.evidence
-        },
-        "high",
-        Some(AUTOBOOT_REMEDIATION),
-    );
+    if s.reached {
+        v(
+            &mut out,
+            "U-Boot shell reached",
+            "confirmed",
+            "The capture reaches a U-Boot command prompt, whether by an interrupted countdown or \
+             a failed boot falling back to the shell. Everything below was read from the device, \
+             not inferred from its boot output.",
+            if s.evidence.is_empty() {
+                "U-Boot prompt"
+            } else {
+                &s.evidence
+            },
+            "high",
+            Some(AUTOBOOT_REMEDIATION),
+        );
+    }
 
     // Image verification, preferring what was observed over what was configured.
     //
@@ -738,6 +742,10 @@ pub fn verdict(s: &UbootSession, bi: &BootIntegrity) -> Vec<Verdict> {
                 boot, since the operation is irreversible.",
             ),
         );
+    }
+
+    if !s.reached {
+        return out;
     }
 
     if s.env.is_empty() {

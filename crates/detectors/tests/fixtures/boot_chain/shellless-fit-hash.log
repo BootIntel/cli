@@ -1,0 +1,55 @@
+U-Boot 2017.09 (Dec 05 2017 - 17:00:45 +0100)
+
+CPU:   Altera SoCFPGA Platform
+FPGA:  Altera Cyclone V, SE/A6 or SX/C6 or ST/D6, version 0x0
+BOOT:  SD/MMC Internal Transceiver (3.0V)
+       Watchdog enabled
+I2C:   ready
+DRAM:  1 GiB
+MMC:   dwmmc0@ff704000: 0
+*** Warning - bad CRC, using default environment
+
+In:    serial
+Out:   serial
+Err:   serial
+Model: Aries MCVEVK
+Net:   
+Error: ethernet@ff700000 address not set.
+No ethernet found.
+Hit any key to stop autoboot:  0 
+3666596 bytes read in 249 ms (14 MiB/s)
+## Loading kernel from FIT Image at 10000000 ...
+   Using 'conf@socfpga_cyclone5_mcvevk.dtb' configuration
+   Trying 'kernel@1' kernel subimage
+     Description:  Linux kernel
+     Created:      2017-12-05  15:47:10 UTC
+     Type:         Kernel Image
+     Compression:  uncompressed
+     Data Start:   0x1000011c
+     Data Size:    3638576 Bytes = 3.5 MiB
+     Architecture: ARM
+     OS:           Linux
+     Load Address: 0x00008000
+     Entry Point:  0x00008000
+     Hash algo:    sha1
+     Hash value:   867ce5f1e3aa5eff24f507066be43981818f3303
+   Verifying Hash Integrity ... sha1+ OK
+## Loading fdt from FIT Image at 10000000 ...
+   Using 'conf@socfpga_cyclone5_mcvevk.dtb' configuration
+   Trying 'fdt@socfpga_cyclone5_mcvevk.dtb' fdt subimage
+     Description:  Flattened Device Tree blob
+     Created:      2017-12-05  15:47:10 UTC
+     Type:         Flat Device Tree
+     Compression:  uncompressed
+     Data Start:   0x10378758
+     Data Size:    26032 Bytes = 25.4 KiB
+     Architecture: ARM
+     Hash algo:    sha1
+     Hash value:   2b3a9d68c6aa9cc3ed67951682a0ba63dae2fbf4
+   Verifying Hash Integrity ... sha1+ OK
+   Booting using the fdt blob at 0x10378758
+   Loading Kernel Image ... OK
+   reserving fdt memory region: addr=0 size=1000
+   Loading Device Tree to 03ff6000, end 03fff5af ... OK
+
+Starting kernel ...
