@@ -8,12 +8,13 @@ All notable changes to bootintel-cli are documented here. Format follows [Keep a
 
 ## [Unreleased]
 
+## [0.17.0] — 2027-01-01 — image checks without a shell
+
 ### Upgrade notes
 - **`bootintel verdict` exits 0, not 3, on a plain boot that printed an
   image check.** Exit 3 still means nothing was assessed; a capture with no
   U-Boot session, no image check and no kernel posture still gets it. This is
-  an exit-code policy change, so under the policy above the next release is a
-  minor bump (0.17.0), not a patch.
+  an exit-code policy change, hence the minor version bump.
 
 ### Changed
 - **Image checks and the HAB fuse are reported without a U-Boot shell.** A
@@ -24,6 +25,10 @@ All notable changes to bootintel-cli are documented here. Format follows [Keep a
   environment still need the prompt. `verdict` prints the check and still
   says `no U-Boot session`; the MCP `boot_chain_verdict` tool returns it with
   `session_reached: false` (#61).
+- **Releases can publish an existing version to crates.io** with the new
+  `crates_only` workflow input, which publishes from the release tag and
+  checks its version first (#59). crates.io is current again, and the README
+  says so (#60).
 
 ## [0.16.1] — 2026-12-31 — vendor U-Boot prompts
 
