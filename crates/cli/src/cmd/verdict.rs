@@ -129,9 +129,10 @@ pub fn run(args: Args) -> Result<()> {
     }
 
     // No session means no answer about the BOOT CHAIN. If the kernel reported
-    // its hardening posture, something was assessed and exiting 3 with "nothing
-    // was assessed" would be false.
-    if !session.reached && hardening.is_empty() {
+    // its hardening posture, or the bootloader printed an image check on a
+    // normal boot, something was assessed and exiting 3 with "nothing was
+    // assessed" would be false.
+    if !session.reached && hardening.is_empty() && verdicts.is_empty() {
         let _ = out.flush();
         eprintln!(
             "bootintel: no U-Boot session found in {}; nothing was assessed\n  \
@@ -314,9 +315,13 @@ pub(crate) fn write_text<W: Write>(
     let on = color == ColorMode::On;
     if !session.reached {
         writeln!(out, "no U-Boot session in {source}")?;
-        // A capture with no prompt can still have told us what the kernel
-        // enforces, and saying nothing about it would be discarding the half of
-        // the answer we do have.
+        // A capture with no prompt can still have told us what the bootloader
+        // checked and what the kernel enforces, and saying nothing about it
+        // would be discarding the half of the answer we do have.
+        if !verdicts.is_empty() {
+            writeln!(out)?;
+            write_verdicts(out, verdicts, on)?;
+        }
         write_hardening(out, hardening, on)?;
         return Ok(());
     }
@@ -392,6 +397,12 @@ pub(crate) fn write_text<W: Write>(
     }
     writeln!(out)?;
 
+    write_verdicts(out, verdicts, on)?;
+    write_hardening(out, hardening, on)?;
+    Ok(())
+}
+
+fn write_verdicts<W: Write>(out: &mut W, verdicts: &[Verdict], on: bool) -> Result<()> {
     for v in verdicts {
         // Pad on the visible width: ANSI escapes have zero display width but
         // Rust's formatter counts bytes, so `{:9}` on a wrapped string would
@@ -421,7 +432,6 @@ pub(crate) fn write_text<W: Write>(
         }
         writeln!(out)?;
     }
-    write_hardening(out, hardening, on)?;
     Ok(())
 }
 

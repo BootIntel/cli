@@ -191,6 +191,29 @@ fn a_kernel_posture_without_a_session_is_not_nothing() {
     );
 }
 
+/// A normal boot that printed an image check answered something too: the
+/// verdict is shown, exit is 0, and the missing session is still stated.
+#[test]
+fn an_image_check_without_a_session_is_not_nothing() {
+    let path = fixture(
+        "fit-only.log",
+        "U-Boot 2018.09 (Jan 01 2023)\n\
+         ## Loading kernel from FIT Image at 83000000 ...\n\
+         \x20  Verifying Hash Integrity ... crc32+ sha1+ OK\n\
+         Starting kernel ...\n",
+    );
+    let out = run(&["verdict", path.to_str().unwrap()]);
+    assert_eq!(code(&out), 0, "stderr: {}", stderr(&out));
+    let text = stdout(&out);
+    assert!(text.contains("Image verification"), "{text}");
+    assert!(text.contains("Verifying Hash Integrity"), "{text}");
+    assert!(
+        text.contains("no U-Boot session"),
+        "the unassessed half must still be stated: {text}"
+    );
+    assert!(!text.contains("U-Boot shell reached"), "{text}");
+}
+
 /// A capture with neither a session nor a posture still reports that nothing
 /// was assessed, which is the case exit 3 exists for.
 #[test]
