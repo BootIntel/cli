@@ -8,6 +8,21 @@ All notable changes to bootintel-cli are documented here. Format follows [Keep a
 
 ## [Unreleased]
 
+### Upgrade notes
+- **Library users of `bootintel-detectors`:** `BootIntegrity` has eight new
+  public `spl_*` fields, so code that builds it with a struct literal needs
+  `..Default::default()`. That makes the next release a minor bump.
+
+### Added
+- **`SPL image verification` verdict.** U-Boot SPL prints
+  `## Checking hash(es) for Image u-boot ... sha256+ OK` for each image it
+  loads when built with FIT signature support (`common/spl/spl_fit.c`). Hash
+  nodes only are reported as `confirmed`, meaning not corrupt rather than
+  authentic; a signature node is `hardened` and names only the images that
+  were signed; a failure means SPL refused the image. The `for config ... OK`
+  line proves nothing on its own and is ignored, as is the kernel's
+  `for FIT Image at` header (#64).
+
 ## [0.17.0] — 2027-01-01 — image checks without a shell
 
 ### Upgrade notes
