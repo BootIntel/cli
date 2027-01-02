@@ -108,6 +108,35 @@ fn render(name: &str, log: &str) -> Vec<String> {
         "image_check_failed",
         integrity.image_check_failed.as_deref(),
     );
+    integ("spl_check", integrity.spl_check.as_deref());
+    integ("spl_check_result", integrity.spl_check_result.as_deref());
+    integ(
+        "spl_check_evidence",
+        integrity.spl_check_evidence.as_deref(),
+    );
+    let spl_images = integrity.spl_images.join(", ");
+    integ(
+        "spl_images",
+        (!spl_images.is_empty()).then_some(spl_images.as_str()),
+    );
+    let spl_algos = integrity.spl_hash_algorithms.join(", ");
+    integ(
+        "spl_hash_algorithms",
+        (!spl_algos.is_empty()).then_some(spl_algos.as_str()),
+    );
+    integ(
+        "spl_signature_checked",
+        integrity.spl_signature_checked.then_some("true"),
+    );
+    integ(
+        "spl_signature_evidence",
+        integrity.spl_signature_evidence.as_deref(),
+    );
+    let spl_signed = integrity.spl_signed_images.join(", ");
+    integ(
+        "spl_signed_images",
+        (!spl_signed.is_empty()).then_some(spl_signed.as_str()),
+    );
     integ("hab_fuse", integrity.hab_fuse.as_deref());
     integ("hab_evidence", integrity.hab_evidence.as_deref());
     integ(

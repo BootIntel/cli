@@ -1,0 +1,6 @@
+U-Boot SPL 2023.07-rc6-00028-gbc43163b6b (Jul 15 2023 - 08:32:45 +0000)
+Trying to boot from MMC2
+## Checking hash(es) for config config-1 ... OK
+## Checking hash(es) for Image atf-1 ... sha256+ OK
+## Checking hash(es) for Image u-boot ... sha256,rsa2048:dev+ OK
+## Checking hash(es) for Image fdt-1 ... sha256+ OK

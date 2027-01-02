@@ -133,6 +133,25 @@
   reached false
   evidence
   env_bytes
+## fixture spl-fit.log fnv1a64=f3ca5c7b53679a66
+  reached false
+  evidence
+  env_bytes
+  integrity spl_check=fit_hash
+  integrity spl_check_result=passed
+  integrity spl_check_evidence=## Checking hash(es) for Image atf-1 ... sha256+ OK
+  integrity spl_images=atf-1, u-boot, fdt-1
+  integrity spl_hash_algorithms=sha256
+  integrity spl_signature_checked=true
+  integrity spl_signature_evidence=## Checking hash(es) for Image u-boot ... sha256,rsa2048:dev+ OK
+  integrity spl_signed_images=u-boot
+  verdict
+    title SPL image verification
+    state hardened
+    severity medium
+    evidence ## Checking hash(es) for Image u-boot ... sha256,rsa2048:dev+ OK
+    detail U-Boot SPL checked a signature on u-boot before running it, which establishes it came from the signer, not merely that it was not corrupt. The other images (atf-1, fdt-1) carried hashes only, which prove they were not corrupt but not who made them.
+    remediation Confirm the key is in SPL's own device tree and marked required, so an image without a signature is refused rather than skipped.
 ## fixture wrapped-env.log fnv1a64=d9045b90819c7e40
   reached true
   evidence RTL8672 # printenv

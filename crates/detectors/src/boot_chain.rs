@@ -152,6 +152,14 @@ static RE_CHECKSUM: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^\s*Verifying Checksum\s*\.\.\.\s*(.*)$").unwrap());
 static RE_FIT_HASH: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^\s*Verifying Hash Integrity\s*\.\.\.\s*(.*)$").unwrap());
+// U-Boot SPL hashing each image it loads (common/spl/spl_fit.c). "for Image"
+// on purpose: the `for config` line passes when no key is required, and
+// `for FIT Image at` is the kernel FIT header. Same pattern as the engine.
+static RE_SPL_HASH: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^\s*##\s*Checking hash\(es\) for Image\s+(\S+)\s*\.\.\.\s*(.*)$").unwrap()
+});
+static RE_NOT_ALGO: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^(?:OK|error!?)$").unwrap());
 // Deliberately NOT `## Checking (hash|sign)`. U-Boot's ordinary FIT output is
 // `## Checking hash(es) for FIT Image at ...`, so that pattern reported a
 // verified SIGNATURE on every device using unsigned FIT hashes, which is the
@@ -211,6 +219,16 @@ pub struct BootIntegrity {
     pub image_signature_checked: bool,
     pub image_signature_evidence: Option<String>,
     pub image_check_failed: Option<String>,
+    /// U-Boot SPL's check of the images it loads: `fit_hash` when seen.
+    pub spl_check: Option<String>,
+    /// `passed`, or `failed` if any image failed (SPL then refuses to run it).
+    pub spl_check_result: Option<String>,
+    pub spl_check_evidence: Option<String>,
+    pub spl_images: Vec<String>,
+    pub spl_hash_algorithms: Vec<String>,
+    pub spl_signature_checked: bool,
+    pub spl_signature_evidence: Option<String>,
+    pub spl_signed_images: Vec<String>,
     /// `not_enabled` or `enabled`.
     pub hab_fuse: Option<String>,
     pub hab_evidence: Option<String>,
@@ -232,6 +250,39 @@ pub fn parse_integrity(log: &str) -> BootIntegrity {
     for raw in log.lines() {
         let line = raw.trim_end_matches(['\r', '\n']);
         let s = clip(line.trim(), 200);
+
+        if let Some(caps) = RE_SPL_HASH.captures(line) {
+            let name = caps[1].to_string();
+            let tail = caps[2].trim();
+            keep_first(&mut bi.spl_check, "fit_hash");
+            keep_first(&mut bi.spl_check_evidence, &s);
+            if !bi.spl_images.contains(&name) && bi.spl_images.len() < 16 {
+                bi.spl_images.push(name.clone());
+            }
+            if !RE_OK.is_match(tail) {
+                bi.spl_check_result = Some("failed".to_string());
+            } else {
+                keep_first(&mut bi.spl_check_result, "passed");
+            }
+            let algos: Vec<String> = RE_ALGO_SPLIT
+                .split(tail)
+                .filter(|a| !a.is_empty() && !RE_NOT_ALGO.is_match(a))
+                .map(str::to_string)
+                .collect();
+            if !algos.is_empty() {
+                if bi.spl_hash_algorithms.is_empty() {
+                    bi.spl_hash_algorithms = algos.clone();
+                }
+                if algos.iter().any(|a| RE_SIG_ALGO.is_match(a)) {
+                    bi.spl_signature_checked = true;
+                    keep_first(&mut bi.spl_signature_evidence, &s);
+                    if !bi.spl_signed_images.contains(&name) {
+                        bi.spl_signed_images.push(name);
+                    }
+                }
+            }
+            continue;
+        }
 
         if let Some(caps) = RE_CHECKSUM.captures(line) {
             let result = caps[1].trim();
@@ -723,6 +774,82 @@ pub fn verdict(s: &UbootSession, bi: &BootIntegrity) -> Vec<Verdict> {
             ),
             "high",
             Some("Set verify=yes, and prefer signed FIT images over checksums."),
+        );
+    }
+
+    // The stage before: U-Boot SPL checking the images it loads. Same wording
+    // and rule as the engine.
+    let spl_images = if bi.spl_images.is_empty() {
+        "its next stage".to_string()
+    } else {
+        bi.spl_images.join(", ")
+    };
+    if bi.spl_signature_checked {
+        let hashed_only: Vec<&str> = bi
+            .spl_images
+            .iter()
+            .filter(|i| !bi.spl_signed_images.contains(i))
+            .map(String::as_str)
+            .collect();
+        let mut detail = format!(
+            "U-Boot SPL checked a signature on {} before running it, which establishes it came \
+             from the signer, not merely that it was not corrupt.",
+            bi.spl_signed_images.join(", ")
+        );
+        if !hashed_only.is_empty() {
+            detail.push_str(&format!(
+                " The other images ({}) carried hashes only, which prove they were not corrupt \
+                 but not who made them.",
+                hashed_only.join(", ")
+            ));
+        }
+        v(
+            &mut out,
+            "SPL image verification",
+            "hardened",
+            &detail,
+            bi.spl_signature_evidence.as_deref().unwrap_or(""),
+            "medium",
+            Some(
+                "Confirm the key is in SPL's own device tree and marked required, so an image \
+                 without a signature is refused rather than skipped.",
+            ),
+        );
+    } else if bi.spl_check_result.as_deref() == Some("failed") {
+        v(
+            &mut out,
+            "SPL image verification",
+            "confirmed",
+            &format!(
+                "U-Boot SPL checked the images it loaded ({spl_images}) and a check failed, so it \
+                 refused to run them: an image is corrupt or was modified."
+            ),
+            bi.spl_check_evidence.as_deref().unwrap_or(""),
+            "high",
+            Some("Reflash a known-good image and establish how the stored one changed."),
+        );
+    } else if bi.spl_check_result.as_deref() == Some("passed") {
+        let algos = if bi.spl_hash_algorithms.is_empty() {
+            "unspecified".to_string()
+        } else {
+            bi.spl_hash_algorithms.join(", ")
+        };
+        v(
+            &mut out,
+            "SPL image verification",
+            "confirmed",
+            &format!(
+                "U-Boot SPL checked {algos} hashes of the images it loaded ({spl_images}) before \
+                 running them, and they passed. That proves they were not corrupt. It is not a \
+                 signature: SPL was built with FIT signature support, but no signature was checked \
+                 here, so anyone who can write the image can recompute the hashes."
+            ),
+            bi.spl_check_evidence.as_deref().unwrap_or(""),
+            "medium",
+            Some(
+                "Sign the FIT and mark the key required in SPL's device tree (mkimage -r), so a \
+                 modified or unsigned image is refused.",
+            ),
         );
     }
 
